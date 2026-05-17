@@ -14,7 +14,13 @@ import {
   Save, 
   Menu,
   X,
-  ChevronDown
+  ChevronDown,
+  MoreVertical,
+  Moon,
+  Sun,
+  Shield,
+  MessageSquare,
+  HelpCircle,
 } from 'lucide-react';
 
 const math = create(all);
@@ -63,6 +69,10 @@ export default function BanglaCalculator() {
   const [isScientific, setIsScientific] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [lastResult, setLastResult] = useState<string | null>(null);
+  const [isCalculated, setIsCalculated] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [activeInfo, setActiveInfo] = useState<'privacy' | 'feedback' | 'help' | null>(null);
   const [ripples, setRipples] = useState<{ id: number; x: number; y: number; color: string; buttonIdx: number }[]>([]);
   
   const displayRef = useRef<HTMLDivElement>(null);
@@ -72,6 +82,8 @@ export default function BanglaCalculator() {
     if (savedHistory) setHistory(JSON.parse(savedHistory));
     const savedMemory = localStorage.getItem('calc_memory');
     if (savedMemory) setMemory(JSON.parse(savedMemory));
+    const savedTheme = localStorage.getItem('calc_theme');
+    if (savedTheme) setTheme(savedTheme as 'dark' | 'light');
   }, []);
 
   useEffect(() => {
@@ -81,6 +93,10 @@ export default function BanglaCalculator() {
   useEffect(() => {
     localStorage.setItem('calc_memory', JSON.stringify(memory));
   }, [memory]);
+
+  useEffect(() => {
+    localStorage.setItem('calc_theme', theme);
+  }, [theme]);
 
   const addRipple = (e: React.MouseEvent<HTMLButtonElement>, buttonIdx: number) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -96,12 +112,17 @@ export default function BanglaCalculator() {
   };
 
   const handleDigit = (digit: string) => {
-    if (lastResult !== null) {
-      setDisplay(digit);
+    if (isCalculated) {
+      setDisplay(digit === '.' ? '০.' : digit);
       setEquation('');
+      setIsCalculated(false);
       setLastResult(null);
     } else {
-      setDisplay(prev => (prev === '০' ? digit : prev + digit));
+      if (digit === '.' && display.includes('.')) return;
+      setDisplay(prev => {
+        if (prev === '০' && digit !== '.') return digit;
+        return prev + digit;
+      });
     }
   };
 
@@ -109,9 +130,9 @@ export default function BanglaCalculator() {
     const engOp = op === '×' ? '*' : op === '÷' ? '/' : op;
     const currentEngVal = toEnglish(display);
     
-    if (lastResult !== null) {
+    if (isCalculated && lastResult !== null) {
       setEquation(toEnglish(lastResult) + engOp);
-      setLastResult(null);
+      setIsCalculated(false);
     } else {
       setEquation(prev => prev + currentEngVal + engOp);
     }
@@ -153,22 +174,24 @@ export default function BanglaCalculator() {
 
   const calculate = () => {
     const fullEquation = equation + toEnglish(display);
-    if (!fullEquation) return;
+    if (!fullEquation || equation === '') return;
     
     try {
       const resultValue = math.evaluate(fullEquation);
       const numValue = typeof resultValue === 'number' ? resultValue : Number(resultValue);
       const banglaResult = toBangla(Number(Number(numValue).toFixed(8)).toString());
+      
       const banglaEquation = equation.split(/([+\-*/^])/).map(part => {
         if (['+', '-', '*', '/', '^'].includes(part)) {
-          return part === '*' ? '×' : part === '/' ? '÷' : part;
+          return part === '*' ? ' × ' : part === '/' ? ' ÷ ' : ` ${part} `;
         }
         return toBangla(part);
       }).join('') + display;
 
+      setEquation(banglaEquation);
       setDisplay(banglaResult);
-      setEquation('');
       setLastResult(banglaResult);
+      setIsCalculated(true);
 
       const newHistory: HistoryItem = {
         id: Math.random().toString(36).substr(2, 9),
@@ -186,9 +209,14 @@ export default function BanglaCalculator() {
     setDisplay('০');
     setEquation('');
     setLastResult(null);
+    setIsCalculated(false);
   };
 
   const deleteLast = () => {
+    if (isCalculated) {
+      clearAll();
+      return;
+    }
     if (display.length > 1) {
       setDisplay(prev => prev.slice(0, -1));
     } else {
@@ -253,115 +281,297 @@ export default function BanglaCalculator() {
     { label: '=', action: calculate, type: 'equals' },
     
     { label: '০', action: () => handleDigit('০'), type: 'num', className: 'col-span-2' },
-    { label: '।', action: () => handleDigit('.'), type: 'num' },
+    { label: '.', action: () => handleDigit('.'), type: 'num' },
   ];
 
-  return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-neutral-950 p-4 font-sans text-white overflow-hidden">
-      {/* Background Decor */}
-      <div className="absolute top-0 left-0 w-full h-full opacity-10 pointer-events-none">
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-blue-500 rounded-full blur-[128px]" />
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-purple-500 rounded-full blur-[128px]" />
-      </div>
+  const getFontSize = (text: string) => {
+    const length = text.length;
+    if (length <= 7) return 'text-6xl sm:text-7xl';
+    if (length <= 10) return 'text-5xl sm:text-6xl';
+    if (length <= 13) return 'text-4xl sm:text-5xl';
+    if (length <= 16) return 'text-3xl sm:text-4xl';
+    if (length <= 20) return 'text-2xl sm:text-3xl';
+    return 'text-xl sm:text-2xl';
+  };
 
+  const isDark = theme === 'dark';
+
+  return (
+    <div className={`flex flex-col items-center justify-center min-h-screen ${isDark ? 'bg-black sm:bg-neutral-900 text-white' : 'bg-neutral-50 sm:bg-neutral-100 text-neutral-900'} p-0 sm:p-4 font-sans transition-colors duration-500`}>
       <motion.div 
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="relative w-full max-w-sm bg-neutral-900 border border-neutral-800 rounded-[40px] shadow-2xl shadow-black/50 overflow-hidden"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className={`w-full max-w-[420px] h-screen sm:h-auto sm:aspect-[9/19] sm:max-h-[850px] ${isDark ? 'bg-black text-white' : 'bg-white text-neutral-900'} flex flex-col sm:rounded-[40px] sm:shadow-2xl sm:shadow-black/50 overflow-hidden relative transition-colors duration-500`}
       >
-        {/* Header / History Toggle */}
-        <div className="flex justify-between items-center px-8 pt-8 pb-4">
+        {/* Header Bar */}
+        <div className="flex justify-between items-center px-6 pt-4 sm:pt-6 shrink-0 z-10">
           <button 
             onClick={() => setShowHistory(!showHistory)}
-            className="p-2 bg-neutral-800 hover:bg-neutral-700 rounded-full transition-colors relative"
+            className={`p-3 ${isDark ? 'text-white/80 hover:bg-white/10' : 'text-neutral-600 hover:bg-neutral-100'} rounded-full transition-colors active:scale-95`}
           >
-            <History size={20} className={showHistory ? "text-blue-400" : "text-neutral-400"} />
+            <History size={24} />
           </button>
-          <div className="flex gap-2">
-            <button 
-              onClick={() => setIsScientific(!isScientific)}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider transition-all duration-300 ${
-                isScientific ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30' : 'bg-neutral-800 text-neutral-400 hover:bg-neutral-700'
-              }`}
-            >
-              {isScientific ? 'সাইন্টিফিক' : 'বেসিক'}
-            </button>
-          </div>
+          <button 
+            onClick={() => setShowMenu(!showMenu)}
+            className={`p-3 ${isDark ? 'text-white/80 hover:bg-white/10' : 'text-neutral-600 hover:bg-neutral-100'} rounded-full transition-colors active:scale-95`}
+          >
+            <MoreVertical size={24} />
+          </button>
         </div>
 
         {/* Display Area */}
-        <div className="px-8 py-6 flex flex-col items-end min-h-[160px] justify-end overflow-hidden">
-          <div className="h-6 w-full text-right text-neutral-500 font-medium overflow-hidden whitespace-nowrap text-sm">
-            {toBangla(equation.replace(/\*/g, '×').replace(/\//g, '÷'))}
+        <div className="flex-1 px-8 pb-4 flex flex-col justify-end gap-2 overflow-hidden select-all">
+          <div className={`min-h-[3rem] w-full text-right ${isDark ? 'text-neutral-400' : 'text-neutral-500'} font-medium overflow-x-auto scroller-hide whitespace-nowrap text-xl sm:text-2xl flex items-end justify-end transition-colors`}>
+            {isCalculated ? equation : toBangla(equation.replace(/\*/g, ' × ').replace(/\//g, ' ÷ ').replace(/\^/g, ' ^ '))}
           </div>
           <motion.div 
             key={display}
-            initial={{ scale: 0.95, opacity: 0.5 }}
-            animate={{ scale: 1, opacity: 1 }}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
             ref={displayRef}
-            className="text-6xl font-light tracking-tight truncate w-full text-right py-2 overflow-x-auto scroller-hide"
+            className={`flex items-center justify-end ${getFontSize(display)} font-light tracking-tight truncate w-full text-right transition-all duration-300 leading-none py-2`}
           >
             {display}
           </motion.div>
+        </div>
+
+        {/* Scientific Toggle Icon */}
+        <div className="px-8 pb-4 shrink-0 flex items-center justify-between">
+          <button 
+            onClick={() => setIsScientific(!isScientific)}
+            className={`p-2 px-3 rounded-full transition-all flex items-center gap-2 border ${isScientific ? 'text-blue-400 bg-blue-400/10 border-blue-400/30' : (isDark ? 'text-neutral-500 hover:text-white border-transparent' : 'text-neutral-400 hover:text-neutral-900 border-transparent')}`}
+          >
+            <ChevronDown size={18} className={`transition-transform duration-300 ${isScientific ? 'rotate-180' : ''}`} />
+            <span className="text-[10px] uppercase font-bold tracking-[0.2em]">{isScientific ? 'Scientific' : 'Basic'}</span>
+          </button>
+          
           {memory !== null && (
-            <div className="text-[10px] text-blue-400 font-bold tracking-widest mt-1">
-              মেমোরি সেভড্
-            </div>
+            <motion.div 
+              initial={{ scale: 0 }} 
+              animate={{ scale: 1 }} 
+              className="text-[10px] text-blue-400 font-black uppercase tracking-tighter"
+            >
+              M
+            </motion.div>
           )}
         </div>
 
-        {/* Buttons Grid */}
-        <div className={`grid grid-cols-4 gap-3 p-6 pt-2 transition-all duration-500 ${isScientific ? 'scale-[0.98]' : ''}`}>
-          {buttons.map((btn, idx) => (
-            <button
-              key={idx}
-              id={`btn-${idx}`}
-              onClick={(e) => {
-                addRipple(e, idx);
-                if (typeof btn.action === 'function') btn.action();
-              }}
-              className={`
-                relative group overflow-hidden h-16 rounded-2xl flex items-center justify-center text-xl font-medium transition-all duration-200
-                ${btn.type === 'num' ? 'bg-neutral-800 hover:bg-neutral-700 text-white' : ''}
-                ${btn.type === 'op' ? 'bg-neutral-800/50 hover:bg-blue-600/20 text-blue-400 border border-neutral-800' : ''}
-                ${btn.type === 'func' ? 'bg-neutral-800/30 hover:bg-purple-600/20 text-purple-400 text-sm border border-neutral-800/50' : ''}
-                ${btn.type === 'clear' ? 'bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/20' : ''}
-                ${btn.type === 'equals' ? 'bg-blue-600 hover:bg-blue-500 text-white shadow-xl shadow-blue-600/20 col-span-1 row-span-1' : ''}
-                ${btn.type === 'memory' ? 'bg-transparent text-neutral-500 hover:text-neutral-300 text-[10px] font-bold h-8' : ''}
-                ${btn.className || ''}
-              `}
-            >
-              {/* Inner Label */}
-              <span className="relative z-10">{btn.label}</span>
-              
-              {/* Ripple Effect */}
-              {ripples.filter(ripple => ripple.buttonIdx === idx).map(ripple => (
-                <motion.span
-                  key={ripple.id}
-                  initial={{ scale: 0, opacity: 0.6 }}
-                  animate={{ scale: 4, opacity: 0 }}
-                  transition={{ duration: 0.6, ease: "easeOut" }}
-                  style={{
-                    position: 'absolute',
-                    left: ripple.x,
-                    top: ripple.y,
-                    transform: 'translate(-50%, -50%)',
-                    width: '40px',
-                    height: '40px',
-                    borderRadius: '50%',
-                    backgroundColor: 'white',
-                    pointerEvents: 'none',
-                    zIndex: 0
-                  }}
-                  className={ripple.color}
-                />
-              ))}
+        {/* Buttons Section */}
+        <div className="px-4 pb-6 sm:pb-10 shrink-0">
+          <AnimatePresence>
+            {isScientific && (
+              <motion.div 
+                initial={{ height: 0, opacity: 0, marginBottom: 0 }}
+                animate={{ height: 'auto', opacity: 1, marginBottom: 16 }}
+                exit={{ height: 0, opacity: 0, marginBottom: 0 }}
+                className="grid grid-cols-4 gap-2 sm:gap-3 overflow-hidden px-1"
+              >
+                {[
+                  { label: 'sin', action: () => handleFunction('sin'), type: 'func_sc' },
+                  { label: 'cos', action: () => handleFunction('cos'), type: 'func_sc' },
+                  { label: 'tan', action: () => handleFunction('tan'), type: 'func_sc' },
+                  { label: '√', action: () => handleFunction('sqrt'), type: 'func_sc' },
+                  { label: 'log', action: () => handleFunction('log'), type: 'func_sc' },
+                  { label: 'ln', action: () => handleFunction('ln'), type: 'func_sc' },
+                  { label: 'x²', action: () => handleFunction('square'), type: 'func_sc' },
+                  { label: '^', action: () => handleOperator('^'), type: 'func_sc' },
+                ].map((btn, idx) => (
+                  <button
+                    key={`sc-${idx}`}
+                    onClick={(e) => { addRipple(e, idx + 100); btn.action(); }}
+                    className={`h-11 sm:h-12 rounded-2xl ${isDark ? 'bg-neutral-900/50 border-white/5' : 'bg-neutral-100 border-neutral-200'} text-blue-500 text-xs font-bold active:bg-neutral-800 transition-colors relative overflow-hidden uppercase border active:scale-95`}
+                  >
+                    <span className="relative z-10">{btn.label}</span>
+                    {ripples.filter(r => r.buttonIdx === idx + 100).map(r => (
+                      <motion.span key={r.id} initial={{ scale: 0, opacity: 0.6 }} animate={{ scale: 4, opacity: 0 }} transition={{ duration: 0.6 }} style={{ position:'absolute', left:r.x, top:r.y, width:'40px', height:'40px', borderRadius:'50%', pointerEvents:'none' }} className={r.color} />
+                    ))}
+                  </button>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-              {/* Hover Glow */}
-              <div className="absolute inset-0 bg-white/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
-            </button>
-          ))}
+          <div className="grid grid-cols-4 gap-3 sm:gap-4 px-1">
+            {[
+              { label: 'AC', action: clearAll, type: 'action' },
+              { label: '()', action: () => {
+                const expr = toEnglish(equation + display);
+                const openCount = (expr.match(/\(/g) || []).length;
+                const closeCount = (expr.match(/\)/g) || []).length;
+                if (openCount > closeCount && !'+-*/^('.includes(expr.slice(-1))) {
+                  handleDigit(')');
+                } else {
+                  handleDigit('(');
+                }
+              }, type: 'op_gray' }, 
+              { label: '%', action: () => handleOperator('%'), type: 'op_gray' },
+              { label: '÷', action: () => handleOperator('÷'), type: 'op_gray' },
+              
+              { label: '৭', action: () => handleDigit('৭'), type: 'num' },
+              { label: '৮', action: () => handleDigit('৮'), type: 'num' },
+              { label: '৯', action: () => handleDigit('৯'), type: 'num' },
+              { label: '×', action: () => handleOperator('×'), type: 'op_gray' },
+              
+              { label: '৪', action: () => handleDigit('৪'), type: 'num' },
+              { label: '৫', action: () => handleDigit('৫'), type: 'num' },
+              { label: '৬', action: () => handleDigit('৬'), type: 'num' },
+              { label: '-', action: () => handleOperator('-'), type: 'op_gray' },
+              
+              { label: '১', action: () => handleDigit('১'), type: 'num' },
+              { label: '২', action: () => handleDigit('২'), type: 'num' },
+              { label: '৩', action: () => handleDigit('৩'), type: 'num' },
+              { label: '+', action: () => handleOperator('+'), type: 'op_gray' },
+              
+              { label: '০', action: () => handleDigit('০'), type: 'num' },
+              { label: '.', action: () => handleDigit('.'), type: 'num' },
+              { label: <Delete size={24} />, action: deleteLast, type: 'num' },
+              { label: '=', action: calculate, type: 'action' },
+            ].map((btn, idx) => (
+              <button
+                key={idx}
+                onClick={(e) => {
+                  addRipple(e, idx);
+                  if (typeof btn.action === 'function') btn.action();
+                }}
+                className={`
+                  relative overflow-hidden aspect-square rounded-full flex items-center justify-center text-3xl sm:text-4xl transition-all duration-150 active:scale-90
+                  ${btn.type === 'num' ? (isDark ? 'bg-[#1C1C1E] active:bg-neutral-800 text-white' : 'bg-white shadow-sm border border-neutral-100 text-neutral-900 active:bg-neutral-50') : ''}
+                  ${btn.type === 'op_gray' ? (isDark ? 'bg-[#3A3A3C] active:bg-neutral-700 text-white' : 'bg-neutral-100/80 text-neutral-600 active:bg-neutral-200') : ''}
+                  ${btn.type === 'action' ? (isDark ? 'bg-[#D4D4D2] active:bg-neutral-300 text-black font-semibold' : 'bg-neutral-200 text-neutral-900 font-semibold active:bg-neutral-300') : ''}
+                `}
+              >
+                <span className="relative z-10">{btn.label}</span>
+                {ripples.filter(ripple => ripple.buttonIdx === idx).map(ripple => (
+                  <motion.span
+                    key={ripple.id}
+                    initial={{ scale: 0, opacity: 0.8 }}
+                    animate={{ scale: 4, opacity: 0 }}
+                    transition={{ duration: 0.6 }}
+                    style={{ position: 'absolute', left: ripple.x, top: ripple.y, width: '40px', height: '40px', borderRadius: '50%', pointerEvents: 'none', zIndex: 0 }}
+                    className={ripple.color}
+                  />
+                ))}
+              </button>
+            ))}
+          </div>
         </div>
+
+        {/* Info Modals Section */}
+        <AnimatePresence>
+          {activeInfo && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-6"
+              onClick={() => setActiveInfo(null)}
+            >
+              <motion.div 
+                onClick={e => e.stopPropagation()}
+                className={`w-full max-w-sm ${isDark ? 'bg-neutral-900 border-neutral-800' : 'bg-white border-neutral-200'} border rounded-[32px] overflow-hidden flex flex-col max-h-[80%]`}
+              >
+                <div className="p-6 border-b border-white/5 flex justify-between items-center">
+                  <h3 className="text-lg font-bold uppercase tracking-widest text-blue-400">
+                    {activeInfo === 'privacy' && 'গোপনীয়তা নীতি'}
+                    {activeInfo === 'feedback' && 'মতামত'}
+                    {activeInfo === 'help' && 'সহায়তা'}
+                  </h3>
+                  <button onClick={() => setActiveInfo(null)} className="p-2 hover:bg-white/5 rounded-full"><X size={20} /></button>
+                </div>
+                <div className="p-6 overflow-y-auto text-sm leading-relaxed text-neutral-400">
+                  {activeInfo === 'privacy' && (
+                    <div className="space-y-4">
+                      <p>আপনার ডেটা আমাদের কাছে নিরাপদ। বাংলা ক্যালকুলেটর আপনার কোনো ব্যক্তিগত তথ্য সংগ্রহ করে না।</p>
+                      <p>সমস্ত হিসাব এবং ইতিহাস আপনার ডিভাইসেই সংরক্ষিত থাকে (Local Storage)।</p>
+                    </div>
+                  )}
+                  {activeInfo === 'feedback' && (
+                    <div className="space-y-4">
+                      <p>আমাদের অ্যাপটি আরও উন্নত করতে আপনার মূল্যবান মতামত জানান।</p>
+                      <textarea 
+                        className={`w-full h-32 p-4 rounded-2xl ${isDark ? 'bg-black/40 border-neutral-800' : 'bg-neutral-50 border-neutral-200'} border focus:outline-none focus:border-blue-500 transition-colors`}
+                        placeholder="আপনার বার্তা লিখুন..."
+                      />
+                      <button className="w-full py-4 bg-blue-600 text-white font-bold rounded-2xl active:scale-95 transition-transform">পাঠান</button>
+                    </div>
+                  )}
+                  {activeInfo === 'help' && (
+                    <div className="space-y-4">
+                      <div className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/20">
+                        <p className="text-blue-400 font-bold mb-1">ক্যালকুলেটর কীভাবে ব্যবহার করবেন?</p>
+                        <p>এটি একটি সাধারণ এবং সাইন্টিফিক ক্যালকুলেটর। আপনি বাংলা সংখ্যা দিয়ে জটিল সব অংক করতে পারেন।</p>
+                      </div>
+                      <div className="p-4 rounded-2xl bg-neutral-800/40">
+                        <p className="text-white font-bold mb-1">ইতিহাস</p>
+                        <p>আপনার করা শেষ ৫০টি হিসাব সংরক্ষিত থাকে। ঘড়ি আইকনে ক্লিক করে ইতিহাস দেখুন।</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Menu Overlay */}
+        <AnimatePresence>
+          {showMenu && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="absolute inset-0 bg-black/40 backdrop-blur-[2px] z-[60]"
+              onClick={() => setShowMenu(false)}
+            >
+              <motion.div
+                initial={{ opacity: 0, y: -20, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -20, scale: 0.95 }}
+                className={`absolute top-16 right-6 w-56 ${isDark ? 'bg-neutral-900 border-neutral-800' : 'bg-white border-neutral-200 shadow-xl'} border rounded-3xl overflow-hidden p-2`}
+                onClick={e => e.stopPropagation()}
+              >
+                <div className="space-y-1">
+                  <button 
+                    onClick={() => { setHistory([]); setShowMenu(false); }}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl ${isDark ? 'hover:bg-white/5 text-rose-400' : 'hover:bg-neutral-50 text-rose-500'} transition-colors text-sm font-medium`}
+                  >
+                    <Trash2 size={18} />
+                    <span>ইতিহাস মুছুন</span>
+                  </button>
+                  <button 
+                    onClick={() => { setTheme(isDark ? 'light' : 'dark'); setShowMenu(false); }}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl ${isDark ? 'hover:bg-white/5 text-neutral-300' : 'hover:bg-neutral-50 text-neutral-600'} transition-colors text-sm font-medium`}
+                  >
+                    {isDark ? <Sun size={18} /> : <Moon size={18} />}
+                    <span>থিম পরিবর্তন ({isDark ? 'লাইট' : 'ডার্ক'})</span>
+                  </button>
+                  <div className={`h-px ${isDark ? 'bg-neutral-800' : 'bg-neutral-100'} mx-2 my-1`} />
+                  <button 
+                    onClick={() => { setActiveInfo('privacy'); setShowMenu(false); }}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl ${isDark ? 'hover:bg-white/5 text-neutral-400' : 'hover:bg-neutral-50 text-neutral-500'} transition-colors text-sm font-medium`}
+                  >
+                    <Shield size={18} />
+                    <span>গোপনীয়তা নীতি</span>
+                  </button>
+                  <button 
+                    onClick={() => { setActiveInfo('feedback'); setShowMenu(false); }}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl ${isDark ? 'hover:bg-white/5 text-neutral-400' : 'hover:bg-neutral-50 text-neutral-500'} transition-colors text-sm font-medium`}
+                  >
+                    <MessageSquare size={18} />
+                    <span>মতামত পাঠান</span>
+                  </button>
+                  <button 
+                    onClick={() => { setActiveInfo('help'); setShowMenu(false); }}
+                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl ${isDark ? 'hover:bg-white/5 text-neutral-400' : 'hover:bg-neutral-50 text-neutral-500'} transition-colors text-sm font-medium`}
+                  >
+                    <HelpCircle size={18} />
+                    <span>সহায়তা</span>
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* History Modal Overlay */}
         <AnimatePresence>
@@ -371,10 +581,10 @@ export default function BanglaCalculator() {
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="absolute inset-0 bg-neutral-900 border-l border-neutral-800 z-50 flex flex-col"
+              className={`absolute inset-0 ${isDark ? 'bg-neutral-900 border-neutral-800' : 'bg-white border-neutral-200 shadow-2xl'} border-l z-50 flex flex-col`}
             >
-              <div className="p-8 flex justify-between items-center border-b border-neutral-800">
-                <h3 className="text-xl font-bold">ইতিহাস</h3>
+              <div className={`p-8 flex justify-between items-center border-b ${isDark ? 'border-neutral-800' : 'border-neutral-100'}`}>
+                <h3 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-neutral-900'}`}>ইতিহাস</h3>
                 <div className="flex gap-4">
                   <button 
                     onClick={() => setHistory([])}
@@ -402,12 +612,13 @@ export default function BanglaCalculator() {
                       key={item.id}
                       initial={{ opacity: 0, scale: 0.9 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      className="group p-4 bg-neutral-800/40 rounded-3xl border border-transparent hover:border-neutral-700 transition-all cursor-pointer"
+                      className={`group p-4 ${isDark ? 'bg-neutral-800/40 hover:border-neutral-700' : 'bg-neutral-50 hover:border-neutral-200'} rounded-3xl border border-transparent transition-all cursor-pointer`}
                       onClick={() => {
                         setDisplay(item.result);
                         setEquation('');
                         setLastResult(null);
                         setShowHistory(false);
+                        setIsCalculated(true);
                       }}
                     >
                       <div className="text-xs text-neutral-500 mb-1 font-medium italic">
@@ -426,7 +637,7 @@ export default function BanglaCalculator() {
       </motion.div>
       
       {/* Footer Branding */}
-      <div className="mt-8 text-neutral-600 text-[10px] uppercase tracking-[0.3em] font-bold">
+      <div className={`mt-8 ${isDark ? 'text-neutral-600' : 'text-neutral-400'} text-[10px] uppercase tracking-[0.3em] font-bold`}>
         Bangla Alok • Precision & Craft
       </div>
 
